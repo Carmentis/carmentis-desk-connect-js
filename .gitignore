@@ -1,5 +1,5 @@
 .idea
-carmentis-desk*
+/carmentis-desk*
 /tmp
 /out-tsc
 dist

@@ -16,8 +16,15 @@ export interface CarmentisPopupOptions {
   extraContent?: CarmentisExtraContent;
   onReady?: () => void;
   onConnected?: () => void;
+  /** Called when the connection to the relay is lost; it is resumed automatically. */
+  onReconnecting?: () => void;
+  /** Called when the session has been resumed after a connection loss. */
+  onReconnected?: () => void;
+  /** Called once, when the session is definitively closed. */
   onDisconnected?: () => void;
   onMessage?: (message: unknown) => void;
+  /** Called on relay errors (e.g. a message that could not be sent). */
+  onError?: (error: Error) => void;
   onClose?: () => void;
 }
 
@@ -179,6 +186,11 @@ const STYLES = `
 .cmts-dot--connected {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+}
+
+.cmts-dot--reconnecting {
+  background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+  animation: cmts-pulse 1s infinite;
 }
 
 .cmts-dot--disconnected {
@@ -402,6 +414,7 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
   unset:        'Initializing...',
   ready:        'Waiting for connection...',
   connected:    'Connected',
+  reconnecting: 'Reconnecting...',
   disconnected: 'Disconnected',
 };
 
@@ -409,10 +422,11 @@ const STATUS_INFO: Record<ConnectionStatus, string> = {
   unset:        '',
   ready:        'Click the button below to open Carmentis Desk and complete your request.',
   connected:    'Connection established. Please check Carmentis Desk to continue.',
+  reconnecting: 'Connection lost. Trying to reconnect...',
   disconnected: 'Connection closed.',
 };
 
-const STATUSES: ConnectionStatus[] = ['unset', 'ready', 'connected', 'disconnected'];
+const STATUSES: ConnectionStatus[] = ['unset', 'ready', 'connected', 'reconnecting', 'disconnected'];
 
 export class CarmentisPopup {
   private session: CarmentisSession;
@@ -441,20 +455,26 @@ export class CarmentisPopup {
       relayUrl: this.options.relayUrl,
 
       onReady: () => {
-        this.setStatus('ready');
         const deepLink = this.session.getDeepLink();
         if (this.linkBtn) this.linkBtn.href = deepLink;
         if (this.techCode) this.techCode.textContent = deepLink;
-        if (this.options.showTechnicalDetails && this.techSection) {
-          this.techSection.classList.remove('cmts-hidden');
-        }
-        void this.showQrCode(deepLink);
+        this.syncStatus();
         if (this.options.onReady) this.options.onReady();
       },
 
       onConnected: () => {
         this.setStatus('connected');
         if (this.options.onConnected) this.options.onConnected();
+      },
+
+      onReconnecting: () => {
+        this.setStatus('reconnecting');
+        if (this.options.onReconnecting) this.options.onReconnecting();
+      },
+
+      onReconnected: () => {
+        this.syncStatus();
+        if (this.options.onReconnected) this.options.onReconnected();
       },
 
       onDisconnected: () => {
@@ -465,6 +485,10 @@ export class CarmentisPopup {
       onMessage: (message) => {
         if (this.options.onMessage) this.options.onMessage(message);
       },
+
+      onError: (error) => {
+        if (this.options.onError) this.options.onError(error);
+      },
     });
   }
 
@@ -473,11 +497,16 @@ export class CarmentisPopup {
       this.overlay.parentNode.removeChild(this.overlay);
       this.overlay = null;
     }
+    // End the relay session for both peers so that Desk does not keep a pending request.
+    this.session.close('popup-closed').catch((error: Error) => {
+      if (this.options.onError) this.options.onError(error);
+    });
     if (this.options.onClose) this.options.onClose();
   }
 
-  send(request: unknown): void {
-    this.session.send(request);
+  /** Resolves once the relay has queued the message. */
+  send(request: unknown): Promise<void> {
+    return this.session.send(request);
   }
 
   getSession(): CarmentisSession {
@@ -501,6 +530,17 @@ export class CarmentisPopup {
 
     // The QR code and deep link are only relevant while waiting for Carmentis Desk.
     if (status !== 'ready') this.hideLink();
+  }
+
+  /** Align the UI with the session status, (re)displaying the QR code while waiting for Desk. */
+  private syncStatus(): void {
+    const status = this.session.connectionStatus;
+    this.setStatus(status);
+    if (status !== 'ready') return;
+    if (this.options.showTechnicalDetails && this.techSection) {
+      this.techSection.classList.remove('cmts-hidden');
+    }
+    void this.showQrCode(this.session.getDeepLink());
   }
 
   private async showQrCode(deepLink: string): Promise<void> {
@@ -622,6 +662,8 @@ export interface CarmentisJsonRpcPopupOptions {
   extraContent?: CarmentisExtraContent;
   onReady?: () => void;
   onConnected?: () => void;
+  onReconnecting?: () => void;
+  onReconnected?: () => void;
   onDisconnected?: () => void;
   onResponse?: (response: JsonRpcSuccessResponse) => void;
   onError?: (error: Error) => void;
@@ -639,10 +681,15 @@ export class CarmentisJsonRpcPopup {
       extraContent: options.extraContent,
       onReady: options.onReady,
       onConnected: () => {
-        this.popup.send(options.request);
+        this.popup.send(options.request).catch((error: Error) => {
+          if (options.onError) options.onError(error);
+        });
         if (options.onConnected) options.onConnected();
       },
+      onReconnecting: options.onReconnecting,
+      onReconnected: options.onReconnected,
       onDisconnected: options.onDisconnected,
+      onError: options.onError,
       onMessage: (message) => {
         if (JsonRpc.isSuccessResponse(message)) {
           if (options.onResponse) options.onResponse(message);

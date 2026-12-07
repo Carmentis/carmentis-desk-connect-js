@@ -4,6 +4,8 @@ Framework-agnostic JavaScript/TypeScript SDK for connecting web applications to 
 
 It wraps [`@cmts-dev/carmentis-relay-client`](https://www.npmjs.com/package/@cmts-dev/carmentis-relay-client) to provide a simple API for creating relay sessions and communicating with the Carmentis Desk mobile application.
 
+> **Compatibility:** since version 2.0, this SDK relies on `@cmts-dev/carmentis-relay-client` v2. It requires a relay supporting session resumption and message acknowledgements, and a Carmentis Desk version using relay-client v2. It cannot be used with an outdated relay.
+
 ## How it works
 
 ```
@@ -25,6 +27,15 @@ Carmentis Desk (mobile app)
 npm install @cmts-dev/carmentis-desk-connect-js
 # or
 pnpm add @cmts-dev/carmentis-desk-connect-js
+```
+
+### Claude Code skill
+
+The package ships a [Claude Code skill](https://docs.claude.com/en/docs/claude-code/skills) that teaches coding agents how to integrate the SDK correctly: choosing the right popup, closing sessions, error handling, SSR pitfalls, verifying responses on the server, and so on. To enable it in your project:
+
+```bash
+mkdir -p .claude/skills
+cp -r node_modules/@cmts-dev/carmentis-desk-connect-js/skills/carmentis-desk-connect-js .claude/skills/
 ```
 
 ## Usage
@@ -127,14 +138,17 @@ const popup = createCarmentisPopup({
 await popup.open();
 ```
 
-The popup goes through four visual states automatically:
+The popup goes through five visual states automatically:
 
 | State | Indicator | Info text |
 |-------|-----------|-----------|
 | Initializing | Grey pulsing dot | — |
 | Ready | Pulsing amber dot | Open Carmentis Desk via the button or scan the QR code |
 | Connected | Green dot | Connection established, check Carmentis Desk |
+| Reconnecting | Fast-pulsing yellow dot | Connection to the relay lost, resuming automatically |
 | Disconnected | Red dot | Connection closed |
+
+Closing the popup also closes the relay session for both peers.
 
 While the session is `ready`, a QR code of the deep link is displayed. Set `showTechnicalDetails: true` to also display the deep link as text, and use `extraContent` to inject your own element (an `HTMLElement` or a function returning one) above the action button.
 
@@ -171,18 +185,31 @@ await session.connect({
       id: 1,
       method: 'wr-auth-pk',
       params: { base64EncodedChallenge: 'dGVzdA==' },
-    });
+    }).catch((error) => console.error('Send failed:', error));
   },
 
   onMessage(message) {
     console.log('Response from Carmentis Desk:', message);
   },
 
-  onDisconnected() {
-    console.log('Session closed');
+  onReconnecting() {
+    console.log('Connection lost, reconnecting...');
+  },
+
+  onDisconnected(event) {
+    console.log('Session closed', event?.reason); // 'closed' | 'peer-closed' | 'timeout'
+  },
+
+  onError(error) {
+    console.error('Relay error:', error);
   },
 });
+
+// Later, to end the session for both peers:
+await session.close();
 ```
+
+Connection losses are handled automatically: the client reconnects and resumes the session, and messages are queued by the relay until they are acknowledged, so nothing is lost.
 
 ### Deep link / QR code
 
@@ -195,10 +222,10 @@ const deepLink = session.getDeepLink();
 
 ### Sending a request
 
-After the session reaches the `connected` state (Carmentis Desk has scanned the QR code), send a JSON-RPC 2.0 request:
+After the session reaches the `connected` state (Carmentis Desk has scanned the QR code), send a JSON-RPC 2.0 request. `send()` resolves once the relay has queued the message, and rejects if it could not be delivered to the relay (e.g. `RelayError` with code `queue-full` or `ack-timeout`):
 
 ```ts
-session.send({
+await session.send({
   jsonrpc: '2.0',
   id: 1,
   method: 'wr-data-approval',
@@ -218,6 +245,7 @@ The `connectionStatus` property reflects the current state:
 | `'unset'`      | `connect()` has not been called yet          |
 | `'ready'`      | Session created on the relay, waiting for Desk |
 | `'connected'`  | Carmentis Desk has joined                    |
+| `'reconnecting'` | Connection to the relay lost, resuming automatically |
 | `'disconnected'` | Session closed                             |
 
 ```ts
@@ -239,9 +267,11 @@ Factory function returning a new `CarmentisJsonRpcPopup` instance. Sends the JSO
 | `extraContent`  | `HTMLElement \| () => HTMLElement`       | Custom content above the action button           |
 | `onReady`       | `() => void`                            | Called when the session is ready                 |
 | `onConnected`   | `() => void`                            | Called when Desk joins the session               |
+| `onReconnecting`| `() => void`                            | Called when the relay connection is lost         |
+| `onReconnected` | `() => void`                            | Called when the session has been resumed         |
 | `onDisconnected`| `() => void`                            | Called when the session closes                   |
 | `onResponse`    | `(response: JsonRpcSuccessResponse) => void` | Called on a successful JSON-RPC response    |
-| `onError`       | `(error: Error) => void`                | Called on a JSON-RPC error or invalid response   |
+| `onError`       | `(error: Error) => void`                | Called on a JSON-RPC error, invalid response or relay error |
 | `onClose`       | `() => void`                            | Called when the modal is closed                  |
 
 ### `jsonRpcPopup.open(): Promise<void>`
@@ -250,7 +280,7 @@ Injects the modal into `document.body` and starts the relay session.
 
 ### `jsonRpcPopup.close(): void`
 
-Removes the modal from the DOM and calls `onClose`.
+Removes the modal from the DOM, closes the relay session and calls `onClose`.
 
 ### `jsonRpcPopup.getSession(): CarmentisSession`
 
@@ -280,8 +310,11 @@ Factory function returning a new `CarmentisPopup` instance. `options`:
 | `extraContent`  | `HTMLElement \| () => HTMLElement` | Custom content above the action button |
 | `onReady`       | `() => void`                | Called when the session is ready     |
 | `onConnected`   | `() => void`                | Called when Desk joins the session   |
+| `onReconnecting`| `() => void`                | Called when the relay connection is lost |
+| `onReconnected` | `() => void`                | Called when the session has been resumed |
 | `onDisconnected`| `() => void`                | Called when the session closes       |
 | `onMessage`     | `(message: unknown) => void`| Called on each message from Desk     |
+| `onError`       | `(error: Error) => void`    | Called on relay errors               |
 | `onClose`       | `() => void`                | Called when the modal is closed      |
 
 ### `popup.open(): Promise<void>`
@@ -290,11 +323,11 @@ Injects the modal into `document.body` and starts the relay session.
 
 ### `popup.close(): void`
 
-Removes the modal from the DOM and calls `onClose`.
+Removes the modal from the DOM, closes the relay session and calls `onClose`.
 
-### `popup.send(request: unknown): void`
+### `popup.send(request: unknown): Promise<void>`
 
-Sends a request to Carmentis Desk. Must be called after `onConnected`.
+Sends a request to Carmentis Desk. Resolves once the relay has queued the message.
 
 ### `popup.getSession(): CarmentisSession`
 
@@ -315,12 +348,19 @@ Opens a relay session. `options`:
 | `relayUrl`      | `string`                    | URL of the Carmentis relay server    |
 | `onReady`       | `() => void`                | Called when the session is ready     |
 | `onConnected`   | `() => void`                | Called when Desk joins the session   |
-| `onDisconnected`| `() => void`                | Called when the session closes       |
+| `onReconnecting`| `() => void`                | Called when the relay connection is lost (resumed automatically) |
+| `onReconnected` | `() => void`                | Called when the session has been resumed |
+| `onDisconnected`| `(event?: SessionClosedEvent) => void` | Called once, when the session is definitively closed (`reason`: `'closed' \| 'peer-closed' \| 'timeout'`) |
 | `onMessage`     | `(message: unknown) => void`| Called on each message from Desk     |
+| `onError`       | `(error: Error) => void`    | Called on relay errors               |
 
-### `session.send(request: unknown): void`
+### `session.send(request: unknown): Promise<void>`
 
-Sends a request to Carmentis Desk. Must be called after `onConnected`.
+Sends a request to Carmentis Desk. Resolves once the relay has queued the message (it is delivered even if Desk has not joined yet). Rejects on relay errors.
+
+### `session.close(reason?: string): Promise<void>`
+
+Closes the relay session for both peers.
 
 ### `session.getDeepLink(): string`
 
@@ -336,7 +376,7 @@ Symmetric encryption key for the session.
 
 ### `session.connectionStatus: ConnectionStatus`
 
-Current connection state: `'unset' | 'ready' | 'connected' | 'disconnected'`.
+Current connection state: `'unset' | 'ready' | 'connected' | 'reconnecting' | 'disconnected'`.
 
 ### `session.messages: unknown[]`
 
