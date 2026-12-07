@@ -1,6 +1,6 @@
 {
   "name": "@cmts-dev/carmentis-desk-connect-js",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Framework-agnostic JS SDK for connecting web applications to Carmentis Desk",
   "type": "module",
   "main": "./dist/index.umd.cjs",

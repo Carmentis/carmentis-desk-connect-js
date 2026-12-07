@@ -1,3 +1,10 @@
+## [2.1.1](https://github.com/Carmentis/carmentis-desk-connect-js/compare/v2.1.0...v2.1.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* update package repository metadata format ([497b760](https://github.com/Carmentis/carmentis-desk-connect-js/commit/497b7603df62dbc1382d23220646647b0c0276b5))
+
 # [2.1.0](https://github.com/carmentis/carmentis-desk-connect-js/compare/v2.0.0...v2.1.0) (2026-12-07)
 
 
