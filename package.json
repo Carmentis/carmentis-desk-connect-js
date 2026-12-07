@@ -37,10 +37,7 @@
     "vite": "8.3.5",
     "vite-plugin-dts": "^4.5.4"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/carmentis/carmentis-desk-connect-js.git"
-  },
+  "repository": "github:Carmentis/carmentis-desk-connect-js",
   "publishConfig": {
     "access": "public"
   }
