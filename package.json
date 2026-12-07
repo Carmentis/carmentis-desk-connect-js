@@ -22,7 +22,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@cmts-dev/carmentis-relay-client": "^1.2.0",
+    "@cmts-dev/carmentis-relay-client": "^2.0.0",
     "@cmts-dev/carmentis-sdk-json-rpc": "^1.0.2",
     "qrcode": "^1.5.4"
   },
