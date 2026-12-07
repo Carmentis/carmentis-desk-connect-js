@@ -1,3 +1,10 @@
+# [2.1.0](https://github.com/carmentis/carmentis-desk-connect-js/compare/v2.0.0...v2.1.0) (2026-12-07)
+
+
+### Features
+
+* add reconnect lifecycle support and Claude Code skill ([a525ac3](https://github.com/carmentis/carmentis-desk-connect-js/commit/a525ac30215e9d244910cd8a12bcce7f8873b17f))
+
 # [2.0.0](https://github.com/carmentis/carmentis-desk-connect-js/compare/v1.3.0...v2.0.0) (2026-12-07)
 
 
