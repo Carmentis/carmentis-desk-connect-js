@@ -1,3 +1,15 @@
+# [2.0.0](https://github.com/carmentis/carmentis-desk-connect-js/compare/v1.3.0...v2.0.0) (2026-12-07)
+
+
+### Features
+
+* update to latest relay client version ([ad29d6d](https://github.com/carmentis/carmentis-desk-connect-js/commit/ad29d6de3b9a439a1d247098a4279030257e55a8))
+
+
+### BREAKING CHANGES
+
+* this version cannot be used with outdated relay anymore and shoud migrate to latest relay version.
+
 # [1.3.0](https://github.com/carmentis/carmentis-desk-connect-js/compare/v1.2.1...v1.3.0) (2026-10-22)
 
 
